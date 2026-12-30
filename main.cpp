@@ -1,10 +1,34 @@
 #include <iostream>
 #include <cmath>
+#include <fstream>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include "json.hpp"
+#include <vector>
+
+using json = nlohmann::json;
+
 
 struct Vector3 {
 	double x;
 	double y;
 	double z;
+};
+
+struct GrenadeState {
+	Vector3 position;
+	Vector3 velocity;
+
+};
+
+struct MapHeader {
+	char Magic[8];
+	uint32_t Version;
+	uint32_t Reserved;
+	uint64_t JSON_size;
+
+
 };
 
 Vector3 operator+(const Vector3& a,const Vector3& b) {
@@ -59,58 +83,74 @@ Vector3 reflect(const Vector3& v, const Vector3& n, double e) {
 	return v - n*((1+e )*vn);
 }
 
+void simulateStep(GrenadeState& state, double dt, double gravity){
+	Vector3 a{0,0,-gravity};
+	Vector3 rnew = state.position + state.velocity * dt + a * (dt * dt / 2);
+	Vector3 vnew = state.velocity + a * dt;
+	state.position=rnew;
+	state.velocity = vnew;
+}
+
+bool loadMapMetadata(const char* path_to_file, MapHeader& header, std::string& json) {
+	std::ifstream file(path_to_file, std::ios::binary);
+	if (!file.is_open()) {
+		return false;
+
+	}
+	file.read(header.Magic, 8);
+	file.read(reinterpret_cast<char*>(&header.Version), sizeof(header.Version));
+	file.read(reinterpret_cast<char*>(&header.Reserved), sizeof(header.Reserved));
+	file.read(reinterpret_cast<char*>(&header.JSON_size), sizeof(header.JSON_size));
+
+	if (file.fail()) {
+		return false;
+
+	}
+
+	file.seekg(0, std::ios::end);
+	std::streamoff file_size = file.tellg();
+
+	if (file_size < 24) {
+		return false;
+	}
+
+	if (!(std::memcmp(header.Magic, "S2GEOM\0", 8) == 0
+		&& header.Version == 1 
+		&& header.Reserved ==0 
+		&& header.JSON_size >0 
+		&& header.JSON_size <= static_cast<uint64_t>(file_size - 24))) {
+		return false;
+	}
+
+	file.seekg(24, std::ios::beg);
+	json.resize(header.JSON_size);
+	file.read(json.data(), header.JSON_size);
+
+	if (file.fail()) {
+		return false;
+
+	}
+	return true;
+
+}
+
+
+
+
 int main() {
-	Vector3 position{ 100,200,50 };
-	Vector3 velocity{ 300,150,400 };
-	double scalar = 0.1;
-	Vector3 sum = position+ velocity;
-	Vector3 diff = position- velocity;
-	Vector3 prod = position* scalar;
-	Vector3 rnew =position+ velocity* scalar;
-	Vector3 test1{ 3,4,0 };
-	Vector3 test2{ 0,0,0 };
-	Vector3 test3{ -3,-4,0 };
-	Vector3 test4{ 1,2,2 };
+	MapHeader header{};
+	std::string json;
+	bool test = loadMapMetadata("C:\\Users\\Asus\\Desktop\\GrenadeSolver\\GrenadeSolver_MapGeometry_v1\\geometry\\geometry.s2g", header, json);
+	std::cout << "geometry.s2g is loaded: " << std::boolalpha << test << "\n";
+	if (test) {
+		nlohmann::json metadata = nlohmann::json::parse(json);
+		std::cout << metadata["format"] << "\n";
+		std::cout << metadata["units"] << "\n";
+		std::cout << metadata["resources"].size() << "\n";
+		std::cout << metadata["resources"][0]["path"] << "\n";
+		std::cout << header.Version << "\n";
+		std::cout << header.JSON_size << "\n";
+		std::cout<<json.substr(0, 1000)<<"\n";
+	}
 
-	double test_len = length(test1);
-
-	Vector3 test_norm1 = normalize(test1);
-	Vector3 test_norm2 = normalize(test2);
-	Vector3 test_norm3 = normalize(test3);
-	Vector3 test_norm4 = normalize(test4);
-
-	Vector3 test5{ 1,2,3 };
-	Vector3 test6{ 1,0,0 };
-	Vector3 test7{ 1,0,0 };
-	Vector3 test8{ 3,4,0 };
-
-	Vector3 test9{ 4,5,6 };
-	Vector3 test10{ 0,1,0 };
-	Vector3 test11{ -1,0,0 };
-	Vector3 test12{ 3,4,0 };
-
-	double test_dot5 = dot(test5,test9);
-	double test_dot6 = dot(test6, test10);
-	double test_dot7 = dot(test7, test11);
-	double test_dot8 = dot(test8, test12);
-
-
-
-	std::cout << "Grenade Solver v0.1\n";
-	std::cout << "Initialization successful\n";
-	std::cout << "Position:" << " "<< "(" << position.x << "," << position.y << "," << position.z << ")\n";
-	std::cout << "Velocity:" << " " << "(" << velocity.x << "," << velocity.y << "," << velocity.z << ")\n";
-	std::cout << "Addition:" << " " << "(" << sum.x << "," << sum.y << "," << sum.z << ")\n";
-	std::cout << "Subtraction:" << " " << "(" << diff.x << "," << diff.y << "," << diff.z << ")\n";
-	std::cout << "Multiplication:" << " " << "(" << prod.x << "," << prod.y << "," << prod.z << ")\n";
-	std::cout << "newposition:" << " " << "(" << rnew.x << "," << rnew.y << "," << rnew.z << ")\n";
-	std::cout << test_len<<"\n";
-	std::cout << "(" << test_norm1.x << "," << test_norm1.y << "," << test_norm1.z << ")\n";
-	std::cout << "(" << test_norm2.x << "," << test_norm2.y << "," << test_norm2.z << ")\n";
-	std::cout << "(" << test_norm3.x << "," << test_norm3.y << "," << test_norm3.z << ")\n";
-	std::cout << "(" << test_norm4.x << "," << test_norm4.y << "," << test_norm4.z << ")\n";
-	std::cout <<test_dot5<<"\n";
-	std::cout << test_dot6 << "\n";
-	std::cout << test_dot7 << "\n";
-	std::cout << test_dot8 << "\n";
 }
